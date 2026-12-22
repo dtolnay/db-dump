@@ -5,13 +5,14 @@ use crate::ignore::IgnoredStr;
 use crate::users::UserId;
 use chrono::{DateTime, Utc};
 use semver::{BuildMetadata, Op, Version, VersionReq};
-use serde::de::{Deserialize, Deserializer, Unexpected, Visitor};
+use serde::de::{Deserialize, DeserializeOwned, Deserializer, Unexpected, Visitor};
 use serde_derive::{Deserialize, Serialize};
 use std::borrow::Borrow;
 use std::cmp::Ordering;
 use std::collections::BTreeMap as Map;
 use std::fmt;
 use std::hash::{Hash, Hasher};
+use std::marker::PhantomData;
 use std::str::FromStr;
 
 /// Primary key of **versions.csv**.
@@ -241,13 +242,28 @@ where
     deserializer.deserialize_str(VersionVisitor)
 }
 
-struct FeaturesMapVisitor;
+struct JsonVisitor<T> {
+    expecting: &'static str,
+    ty: PhantomData<T>,
+}
 
-impl<'de> Visitor<'de> for FeaturesMapVisitor {
-    type Value = Map<String, Vec<String>>;
+impl<T> JsonVisitor<T> {
+    fn new(expecting: &'static str) -> Self {
+        JsonVisitor {
+            expecting,
+            ty: PhantomData,
+        }
+    }
+}
+
+impl<'de, T> Visitor<'de> for JsonVisitor<T>
+where
+    T: DeserializeOwned,
+{
+    type Value = T;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        formatter.write_str("features map")
+        formatter.write_str(self.expecting)
     }
 
     fn visit_str<E>(self, string: &str) -> Result<Self::Value, E>
@@ -262,7 +278,7 @@ fn features_map<'de, D>(deserializer: D) -> Result<Map<String, Vec<String>>, D::
 where
     D: Deserializer<'de>,
 {
-    deserializer.deserialize_str(FeaturesMapVisitor)
+    deserializer.deserialize_str(JsonVisitor::new("features map"))
 }
 
 struct Sha256Visitor;
