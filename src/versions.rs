@@ -49,6 +49,26 @@ pub struct Row {
     pub repository: Option<String>,
     pub categories: Vec<String>,
     pub keywords: Vec<String>,
+    /// GitHub example:
+    /// ```json
+    /// {
+    ///   "provider": "github",
+    ///   "repository": "nominal-io/scout",
+    ///   "run_id": "44603962899",
+    ///   "sha": "01ac071552673c9aacb222797118394ef6cf6b87"
+    /// }
+    /// ```
+    /// GitLab example:
+    /// ```json
+    /// {
+    ///   "provider": "gitlab",
+    ///   "project_path": "n5i/backend",
+    ///   "job_id": "17809302149",
+    ///   "sha": "eeb4392b5fd82ab6bfad5c719dd40730f38c9d31cf8d017ec48c2e5380ca4e2f"
+    /// }
+    /// ```
+    pub trustpub_data: serde_json::Value,
+    pub linecounts: Option<Linecounts>,
     pub zip_sha256: Option<[u8; 32]>,
     pub zip_json_sha256: Option<[u8; 32]>,
 }
@@ -99,6 +119,10 @@ impl<'de> Deserialize<'de> for Row {
             categories: Vec<String>,
             #[serde(default, deserialize_with = "keywords")]
             keywords: Vec<String>,
+            #[serde(deserialize_with = "trustpub_data")]
+            trustpub_data: serde_json::Value,
+            #[serde(deserialize_with = "linecounts")]
+            linecounts: Option<Linecounts>,
             #[serde(deserialize_with = "nullable_sha256", default)]
             zip_sha256: Option<[u8; 32]>,
             #[serde(deserialize_with = "nullable_sha256", default)]
@@ -130,6 +154,8 @@ impl<'de> Deserialize<'de> for Row {
             repository,
             categories,
             keywords,
+            trustpub_data,
+            linecounts,
             zip_sha256,
             zip_json_sha256,
         } = Row::deserialize(deserializer)?;
@@ -157,6 +183,8 @@ impl<'de> Deserialize<'de> for Row {
             repository,
             categories,
             keywords,
+            trustpub_data,
+            linecounts,
             zip_sha256,
             zip_json_sha256,
         })
@@ -274,11 +302,69 @@ where
     }
 }
 
+struct OptionalJsonVisitor<T> {
+    expecting: &'static str,
+    ty: PhantomData<T>,
+}
+
+impl<T> OptionalJsonVisitor<T> {
+    fn new(expecting: &'static str) -> Self {
+        OptionalJsonVisitor {
+            expecting,
+            ty: PhantomData,
+        }
+    }
+}
+
+impl<'de, T> Visitor<'de> for OptionalJsonVisitor<T>
+where
+    T: DeserializeOwned,
+{
+    type Value = Option<T>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str(self.expecting)
+    }
+
+    fn visit_some<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer
+            .deserialize_str(JsonVisitor::new(self.expecting))
+            .map(Some)
+    }
+
+    fn visit_none<E>(self) -> Result<Self::Value, E>
+    where
+        E: serde::de::Error,
+    {
+        Ok(None)
+    }
+}
+
 fn features_map<'de, D>(deserializer: D) -> Result<Map<String, Vec<String>>, D::Error>
 where
     D: Deserializer<'de>,
 {
     deserializer.deserialize_str(JsonVisitor::new("features map"))
+}
+
+fn trustpub_data<'de, D>(deserializer: D) -> Result<serde_json::Value, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    match deserializer.deserialize_option(OptionalJsonVisitor::new("trustpub_data object"))? {
+        Some(trustpub_data) => Ok(trustpub_data),
+        None => Ok(serde_json::Value::Null),
+    }
+}
+
+fn linecounts<'de, D>(deserializer: D) -> Result<Option<Linecounts>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    deserializer.deserialize_option(OptionalJsonVisitor::new("linecounts object"))
 }
 
 struct Sha256Visitor;
@@ -435,4 +521,20 @@ where
     D: Deserializer<'de>,
 {
     crate::set::de(deserializer, "keywords set")
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Linecounts {
+    pub languages: Map<String, Language>,
+    pub total_code_lines: u64,
+    pub total_comment_lines: u64,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Language {
+    pub files: u64,
+    pub code_lines: u64,
+    pub comment_lines: u64,
 }
