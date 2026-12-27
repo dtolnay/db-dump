@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 env:
   RUSTFLAGS: -Dwarnings
@@ -54,14 +53,6 @@ jobs:
         run: |
           echo "::error::cargo run failed at the head of the pull request but succeeded at its base revision"
           exit 1
-      - name: Cancel because base revision also fails to load
+      - name: Warn because base revision also fails to load
         if: steps.base.outcome == 'failure'
-        run: |
-          echo "::warning::cargo run failed at both the head and the base revision of the pull request; not caused by this pull request"
-          gh run cancel ${{github.run_id}}
-          # Wait for the cancellation to take effect so the job does not end as a success first.
-          sleep 300
-          exit 1
-        env:
-          GH_TOKEN: ${{github.token}}
-          GH_REPO: ${{github.repository}}
+        run: echo "::warning::cargo run failed at both the head and the base revision of the pull request; not caused by this pull request"
