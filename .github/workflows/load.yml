@@ -31,5 +31,28 @@ jobs:
         run: curl https://static.crates.io/db-dump.tar.gz --user-agent github.com/dtolnay/db-dump --location --remote-name --silent --show-error --fail --retry 2
       - run: tar tf db-dump.tar.gz | head -1
       - run: cargo run --release --example stream-all
+        id: head
+        continue-on-error: ${{github.event_name == 'pull_request'}}
         env:
           RUSTFLAGS: --cfg db_dump_panic_on_unrecognized_csv ${{env.RUSTFLAGS}}
+      - name: Check out base revision of pull request
+        if: steps.head.outcome == 'failure'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{github.event.pull_request.base.sha}}
+          clean: false
+      - name: cargo run --release --example stream-all (base revision)
+        run: cargo run --release --example stream-all
+        id: base
+        if: steps.head.outcome == 'failure'
+        continue-on-error: true
+        env:
+          RUSTFLAGS: --cfg db_dump_panic_on_unrecognized_csv ${{env.RUSTFLAGS}}
+      - name: Fail because pull request broke the load
+        if: steps.base.outcome == 'success'
+        run: |
+          echo "::error::cargo run failed at the head of the pull request but succeeded at its base revision"
+          exit 1
+      - name: Warn because base revision also fails to load
+        if: steps.base.outcome == 'failure'
+        run: echo "::warning::cargo run failed at both the head and the base revision of the pull request; not caused by this pull request"
