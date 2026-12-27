@@ -555,8 +555,7 @@ pub struct Language {
 }
 
 /// The stored outcome of package notable files analysis.
-#[derive(Deserialize, Clone, Debug)]
-#[serde(untagged, deny_unknown_fields)]
+#[derive(Clone, Debug)]
 pub enum NotableFilesAnalysis {
     /// Notable files analysis failed permanently.
     Error { status: ErrorStatus },
@@ -574,15 +573,13 @@ pub enum ErrorStatus {
 
 /// Notable files of a package, like its build script, targets, README, and
 /// changelog.
-#[derive(Deserialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug)]
 pub struct NotableFiles {
     /// The package build script.
     pub build: Option<SourceFile>,
     /// The package library target, if declared or inferred.
     pub lib: Option<LibraryMetadata>,
     /// The package binary targets.
-    #[serde(default)]
     pub bins: Vec<BinaryMetadata>,
     /// The package README, if declared or detected.
     pub readme: Option<SourceFile>,
@@ -625,6 +622,46 @@ pub struct BinaryMetadata {
 
 fn default_true() -> bool {
     true
+}
+
+impl<'de> Deserialize<'de> for NotableFilesAnalysis {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct NotableFilesAnalysis {
+            status: Option<ErrorStatus>,
+            build: Option<SourceFile>,
+            lib: Option<LibraryMetadata>,
+            #[serde(default)]
+            bins: Vec<BinaryMetadata>,
+            readme: Option<SourceFile>,
+            changelog: Option<SourceFile>,
+        }
+
+        match NotableFilesAnalysis::deserialize(deserializer)? {
+            NotableFilesAnalysis {
+                status: Some(status),
+                ..
+            } => Ok(Self::Error { status }),
+            NotableFilesAnalysis {
+                status: None,
+                build,
+                lib,
+                bins,
+                readme,
+                changelog,
+            } => Ok(Self::Success(NotableFiles {
+                build,
+                lib,
+                bins,
+                readme,
+                changelog,
+            })),
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for LibraryMetadata {
