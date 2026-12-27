@@ -49,25 +49,7 @@ pub struct Row {
     pub repository: Option<String>,
     pub categories: Vec<String>,
     pub keywords: Vec<String>,
-    /// GitHub example:
-    /// ```json
-    /// {
-    ///   "provider": "github",
-    ///   "repository": "nominal-io/scout",
-    ///   "run_id": "44603962899",
-    ///   "sha": "01ac071552673c9aacb222797118394ef6cf6b87"
-    /// }
-    /// ```
-    /// GitLab example:
-    /// ```json
-    /// {
-    ///   "provider": "gitlab",
-    ///   "project_path": "n5i/backend",
-    ///   "job_id": "17809302149",
-    ///   "sha": "eeb4392b5fd82ab6bfad5c719dd40730f38c9d31cf8d017ec48c2e5380ca4e2f"
-    /// }
-    /// ```
-    pub trustpub_data: serde_json::Value,
+    pub trustpub_data: Option<TrustpubData>,
     pub linecounts: Option<Linecounts>,
     pub zip_sha256: Option<[u8; 32]>,
     pub zip_json_sha256: Option<[u8; 32]>,
@@ -120,7 +102,7 @@ impl<'de> Deserialize<'de> for Row {
             #[serde(default, deserialize_with = "keywords")]
             keywords: Vec<String>,
             #[serde(deserialize_with = "trustpub_data")]
-            trustpub_data: serde_json::Value,
+            trustpub_data: Option<TrustpubData>,
             #[serde(deserialize_with = "linecounts")]
             linecounts: Option<Linecounts>,
             #[serde(deserialize_with = "nullable_sha256", default)]
@@ -350,14 +332,11 @@ where
     deserializer.deserialize_str(JsonVisitor::new("features map"))
 }
 
-fn trustpub_data<'de, D>(deserializer: D) -> Result<serde_json::Value, D::Error>
+fn trustpub_data<'de, D>(deserializer: D) -> Result<Option<TrustpubData>, D::Error>
 where
     D: Deserializer<'de>,
 {
-    match deserializer.deserialize_option(OptionalJsonVisitor::new("trustpub_data object"))? {
-        Some(trustpub_data) => Ok(trustpub_data),
-        None => Ok(serde_json::Value::Null),
-    }
+    deserializer.deserialize_option(OptionalJsonVisitor::new("trustpub_data object"))
 }
 
 fn linecounts<'de, D>(deserializer: D) -> Result<Option<Linecounts>, D::Error>
@@ -521,6 +500,30 @@ where
     D: Deserializer<'de>,
 {
     crate::set::de(deserializer, "keywords set")
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(tag = "provider", deny_unknown_fields)]
+#[non_exhaustive]
+pub enum TrustpubData {
+    #[serde(rename = "github")]
+    GitHub {
+        /// Repository (e.g. "octo-org/octo-repo")
+        repository: String,
+        /// Workflow run ID
+        run_id: String,
+        /// SHA of the commit
+        sha: String,
+    },
+    #[serde(rename = "gitlab")]
+    GitLab {
+        /// Project path (e.g. "rust-lang/cargo")
+        project_path: String,
+        /// Job ID
+        job_id: String,
+        /// SHA of the commit
+        sha: String,
+    },
 }
 
 #[derive(Deserialize, Clone, Debug)]
