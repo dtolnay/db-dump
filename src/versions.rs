@@ -604,25 +604,20 @@ pub struct SourceFile {
 }
 
 /// Metadata describing a library target.
-#[derive(Deserialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug)]
 pub struct LibraryMetadata {
     /// The library source file.
-    #[serde(flatten)]
     pub source: SourceFile,
     /// The target name used by Cargo.
     pub name: String,
     /// Whether the library is a procedural macro.
-    #[serde(default)]
     pub is_proc_macro: bool,
 }
 
 /// Metadata describing a binary target.
-#[derive(Deserialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug)]
 pub struct BinaryMetadata {
     /// The binary source file.
-    #[serde(flatten)]
     pub source: SourceFile,
     /// The target name used by Cargo.
     pub name: String,
@@ -630,4 +625,56 @@ pub struct BinaryMetadata {
 
 fn default_true() -> bool {
     true
+}
+
+impl<'de> Deserialize<'de> for LibraryMetadata {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct LibraryMetadata {
+            path: String,
+            #[serde(default = "default_true")]
+            exists: bool,
+            name: String,
+            #[serde(default)]
+            is_proc_macro: bool,
+        }
+
+        let LibraryMetadata {
+            path,
+            exists,
+            name,
+            is_proc_macro,
+        } = LibraryMetadata::deserialize(deserializer)?;
+        Ok(Self {
+            source: SourceFile { path, exists },
+            name,
+            is_proc_macro,
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for BinaryMetadata {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct BinaryMetadata {
+            path: String,
+            #[serde(default = "default_true")]
+            exists: bool,
+            name: String,
+        }
+
+        let BinaryMetadata { path, exists, name } = BinaryMetadata::deserialize(deserializer)?;
+        Ok(Self {
+            source: SourceFile { path, exists },
+            name,
+        })
+    }
 }
