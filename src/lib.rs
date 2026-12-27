@@ -237,7 +237,7 @@ pub struct DbDump {
     /// <td>license</td>
     /// <td>crate_size</td>
     /// <td>published_by</td>
-    /// <td>checksum</td>
+    /// <td>tar_sha256</td>
     /// <td>links</td>
     /// <td>rust_version</td>
     /// <td>has_lib</td>
@@ -247,6 +247,13 @@ pub struct DbDump {
     /// <td>homepage</td>
     /// <td>documentation</td>
     /// <td>repository</td>
+    /// <td>categories</td>
+    /// <td>keywords</td>
+    /// <td>trustpub_data</td>
+    /// <td>linecounts</td>
+    /// <td>zip_sha256</td>
+    /// <td>zip_json_sha256</td>
+    /// <td>notable_files</td>
     /// </tr></table>
     pub versions: Vec<versions::Row>,
 }
