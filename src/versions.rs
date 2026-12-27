@@ -53,6 +53,7 @@ pub struct Row {
     pub linecounts: Option<Linecounts>,
     pub zip_sha256: Option<[u8; 32]>,
     pub zip_json_sha256: Option<[u8; 32]>,
+    pub notable_files: Option<NotableFilesAnalysis>,
 }
 
 impl<'de> Deserialize<'de> for Row {
@@ -109,6 +110,8 @@ impl<'de> Deserialize<'de> for Row {
             zip_sha256: Option<[u8; 32]>,
             #[serde(deserialize_with = "nullable_sha256", default)]
             zip_json_sha256: Option<[u8; 32]>,
+            #[serde(deserialize_with = "notable_files")]
+            notable_files: Option<NotableFilesAnalysis>,
         }
 
         let Row {
@@ -140,6 +143,7 @@ impl<'de> Deserialize<'de> for Row {
             linecounts,
             zip_sha256,
             zip_json_sha256,
+            notable_files,
         } = Row::deserialize(deserializer)?;
         Ok(Self {
             id,
@@ -169,6 +173,7 @@ impl<'de> Deserialize<'de> for Row {
             linecounts,
             zip_sha256,
             zip_json_sha256,
+            notable_files,
         })
     }
 }
@@ -344,6 +349,13 @@ where
     D: Deserializer<'de>,
 {
     deserializer.deserialize_option(OptionalJsonVisitor::new("linecounts object"))
+}
+
+fn notable_files<'de, D>(deserializer: D) -> Result<Option<NotableFilesAnalysis>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    deserializer.deserialize_option(OptionalJsonVisitor::new("notable_files object"))
 }
 
 struct Sha256Visitor;
@@ -540,4 +552,82 @@ pub struct Language {
     pub files: u64,
     pub code_lines: u64,
     pub comment_lines: u64,
+}
+
+/// The stored outcome of package notable files analysis.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum NotableFilesAnalysis {
+    /// Notable files analysis failed permanently.
+    Error { status: ErrorStatus },
+    /// Notable files analysis completed successfully.
+    Success(NotableFiles),
+}
+
+/// The status stored for a failed notable files analysis.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorStatus {
+    /// Notable files analysis failed permanently.
+    Error,
+}
+
+/// Notable files of a package, like its build script, targets, README, and
+/// changelog.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct NotableFiles {
+    /// The package build script.
+    pub build: Option<SourceFile>,
+    /// The package library target, if declared or inferred.
+    pub lib: Option<LibraryMetadata>,
+    /// The package binary targets.
+    #[serde(default)]
+    pub bins: Vec<BinaryMetadata>,
+    /// The package README, if declared or detected.
+    pub readme: Option<SourceFile>,
+    /// The package changelog, if detected.
+    pub changelog: Option<SourceFile>,
+}
+
+/// Metadata describing a package source file.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SourceFile {
+    /// The path relative to the package root.
+    ///
+    /// If `exists` is `false`, the path may contain `..` or be absolute.
+    pub path: String,
+    /// Whether the file is present in the package source inventory.
+    #[serde(default = "default_true")]
+    pub exists: bool,
+}
+
+/// Metadata describing a library target.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryMetadata {
+    /// The library source file.
+    #[serde(flatten)]
+    pub source: SourceFile,
+    /// The target name used by Cargo.
+    pub name: String,
+    /// Whether the library is a procedural macro.
+    #[serde(default)]
+    pub is_proc_macro: bool,
+}
+
+/// Metadata describing a binary target.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct BinaryMetadata {
+    /// The binary source file.
+    #[serde(flatten)]
+    pub source: SourceFile,
+    /// The target name used by Cargo.
+    pub name: String,
+}
+
+fn default_true() -> bool {
+    true
 }
